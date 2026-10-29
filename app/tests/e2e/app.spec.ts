@@ -191,6 +191,18 @@ test("elbow lines: chosen per flow, saved in the file, and new flows follow the 
   expect((await flowOf(proc)).connector).toBe("smooth");
 });
 
+test("the + under a just-drawn flow's end works while that flow is still selected", async ({ page }) => {
+  await newModel(page);
+  await page.getByRole("button", { name: /Generic External Interactor/ }).click();
+  await page.getByRole("button", { name: /^Generic Process/ }).click();
+  const [actor, proc] = (await snapshot(page)).detail.diagrams[0].cells.map((c: any) => c.id);
+  await (await plus(page, actor, "right")).click(); // the new flow is selected; its end handle sits by proc's left +
+  await (await plus(page, proc, "left")).click(); // no click elsewhere first
+  await expect(page.locator(".x6-edge")).toHaveCount(2);
+  const flows = (await snapshot(page)).detail.diagrams[0].cells.filter((c: any) => c.data.type === "tm.Flow");
+  expect(flows.map((f: any) => [f.source.cell, f.target.cell])).toEqual([[actor, proc], [proc, actor]]);
+});
+
 test("draw from scratch: palette, click + to connect, threats appear as you draw", async ({ page }) => {
   await newModel(page);
   await page.getByRole("button", { name: /Generic External Interactor/ }).click();

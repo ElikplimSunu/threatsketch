@@ -223,8 +223,9 @@ textarea.input { resize: vertical; min-height: 64px; line-height: 1.5; }
 .x6-edge-label:has(text[display="none"]) { display: none; } /* X6 hides an empty name's text */
 .x6-port { visibility: hidden; }
 .x6-node.x6-node-selected .x6-port { visibility: visible; }
-/* a flow ending on a side runs over that side's "+": with the pointer on a "+", flows let it through */
-.ts-on-port .x6-edge { pointer-events: none; }
+/* a flow ending on a side runs over that side's "+", and so do a selected flow's end handles: with
+   the pointer on a "+", both let it through */
+.ts-on-port .x6-edge, .ts-on-port .x6-edge-tools { pointer-events: none; }
 /* the "+" keeps its size on screen at any zoom */
 .x6-port circle { r: calc(7px / var(--zoom, 1)); stroke-width: calc(1.5px / var(--zoom, 1)); }
 .x6-port path { transform: scale(calc(1 / var(--zoom, 1))); }
