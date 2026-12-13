@@ -800,7 +800,7 @@
             <span class="hint2">{draft.model?.summary?.title || "Untitled"}, {new Date(draft.at).toLocaleString()}</span>
           </button>
         {/if}
-        <p class="fine">Opens Threat Dragon <code>.json</code> and Microsoft TMT <code>.tm7</code> files; you can also drop one here. Models stay on this computer.</p>
+        <p class="fine">Opens Threat Dragon <code>.json</code> and Microsoft TMT <code>.tm7</code> files; you can also drop one here. Models stay on this computer{claude.available ? ", unless you use the assistant" : ""}.</p>
       </div>
     </div>
   {/if}

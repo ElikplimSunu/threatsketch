@@ -140,7 +140,7 @@
           {#each a.findings as f}
             <article class="finding">
               <div class="head"><span class="sev {SEVERITY[f.severity]}">{f.severity}</span><b>{f.title}</b></div>
-              <div class="stride">{f.stride.join(" · ")} — {f.affected}</div>
+              <div class="stride">{f.stride.join(" · ")}: {f.affected}</div>
               <p><span class="k">Evidence</span> {f.evidence}</p>
               <p><span class="k">Do</span> {f.recommendation}</p>
               {#if f.nist.length}<p><span class="k">NIST</span> {f.nist.join("; ")}</p>{/if}
@@ -155,6 +155,7 @@
       {/if}
     {:else}
       <p class="hint">Describe a system, paste a problem statement or case study, or paste a screenshot of a diagram. Then ask, draw, or analyse, and keep going: every follow-up builds on the conversation.</p>
+      <p class="hint">It runs on Claude Code on this computer (2.1.248 or later), signed in to your own account. What you write, your attachments and, when ticked, the open diagram are sent to Anthropic. Nothing is sent until you ask, draw or analyse.</p>
     {/each}
     {#if busy}<p class="status">{busy}… {seconds}s</p>{/if}
   </div>

@@ -41,7 +41,14 @@ ThreatSketch.
   CSV format, or a `.tm7` for TMT. A review list flags what a reader would trip over first, such
   as elements still named Process or Data flow.
 - **Files.** Opens Threat Dragon `.json` and TMT `.tm7`; saves Threat Dragon `.json`, which Threat
-  Dragon also opens. Nothing is uploaded: the threat engine runs on your computer.
+  Dragon also opens. Nothing is uploaded: the threat engine runs on your computer. The one
+  exception is the assistant below, if you use it.
+- **An assistant (desktop app, optional).** Describe a system or paste a picture of a diagram and it
+  draws the data flow diagram; it can also rework the open diagram or analyse a scenario. It runs
+  Claude Code, installed on your computer and signed in to your own account (2.1.248 or later).
+  Your text, your attachments and the open diagram, if you include it, are sent to Anthropic. It
+  can read the files you attach and no others, and it cannot run commands. The browser version
+  does not have it.
 
 ## A tour
 
