@@ -424,9 +424,9 @@
     dirty = true;
   }
 
-  // --- Claude ------------------------------------------------------------------------------
+  // --- assistant ---------------------------------------------------------------------------
 
-  /** Claude's diagram: a new model if none is open, else a new diagram beside the others. */
+  /** The assistant's diagram: a new model if none is open, else a new diagram beside the others. */
   async function claudeSketch(s: claude.Sketch, improved: boolean) {
     const cells = claude.toCells(s);
     const title = improved ? `${diagrams[diagram] ?? s.title} (improved)` : s.title;
@@ -440,14 +440,14 @@
     }
     dirty = true;
     editor?.fit();
-    if (s.assumptions.length) addNote(`Claude's assumptions for "${title}":\n${s.assumptions.map((a) => `- ${a}`).join("\n")}`);
-    say(`Claude drew ${s.elements.length} elements and ${s.flows.length} flows${s.assumptions.length ? "; its assumptions are in Notes" : ""}.`);
+    if (s.assumptions.length) addNote(`Assumptions for "${title}":\n${s.assumptions.map((a) => `- ${a}`).join("\n")}`);
+    say(`Drew ${s.elements.length} elements and ${s.flows.length} flows${s.assumptions.length ? "; its assumptions are in Notes" : ""}.`);
   }
 
   function addNote(message: string) {
     const notes: Note[] = (editor?.model as any)?.tdtm?.tm7?.notes ?? [];
     const id = String(Math.max(0, ...notes.map((n) => Number(n.Id) || 0)) + 1);
-    setNotes([...notes, { Id: id, Message: message, Date: new Date().toISOString(), AddedBy: "Claude" }]);
+    setNotes([...notes, { Id: id, Message: message, Date: new Date().toISOString(), AddedBy: "Assistant" }]);
   }
 
   function renameDiagram(i: number, title: string) {
@@ -623,8 +623,8 @@
     {/if}
     <div class="actions">
       {#if claude.available}
-        <button class="btn icon" class:on={assistantOpen} onclick={() => (assistantOpen = !assistantOpen)} title="Claude: draw, improve or analyse"
-          aria-label="Claude assistant" aria-pressed={assistantOpen}><Icon name="spark" /></button>
+        <button class="btn icon" class:on={assistantOpen} onclick={() => (assistantOpen = !assistantOpen)} title="Assistant: ask, draw, improve or analyse"
+          aria-label="Assistant" aria-pressed={assistantOpen}><Icon name="spark" /></button>
       {/if}
       <button class="btn icon" onclick={toggleTheme} title="Light or dark" aria-label="Toggle theme"><Icon name={theme === "dark" ? "sun" : "moon"} /></button>
       <button class="btn icon" class:on={layout === "tmt"} onclick={() => setLayout(layout === "tmt" ? "simple" : "tmt")}
@@ -817,7 +817,7 @@
   {/if}
   {#if assistantOpen}
     <Assistant {palette} hasModel={!!model} onclose={() => (assistantOpen = false)} onsketch={claudeSketch}
-      onnote={(t) => { addNote(t); showNotes(true); say("Saved Claude's analysis to Notes."); }}
+      onnote={(t) => { addNote(t); showNotes(true); say("Saved the analysis to Notes."); }}
       current={() => (editor && model ? claude.describe(editor.snapshot().detail.diagrams[diagram], analysis) : null)} />
   {/if}
   {#if notice}
