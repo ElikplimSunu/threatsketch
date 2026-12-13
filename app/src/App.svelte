@@ -815,10 +815,13 @@
       <button class="btn icon" onclick={() => (update = null)} aria-label="Later"><Icon name="close" size={14} /></button>
     </div>
   {/if}
-  {#if assistantOpen}
+  {#if claude.available}
+    <!-- hidden, not removed, when closed: the conversation (and a request in flight) carries on -->
+    <div hidden={!assistantOpen}>
     <Assistant {palette} hasModel={!!model} onclose={() => (assistantOpen = false)} onsketch={claudeSketch}
       onnote={(t) => { addNote(t); showNotes(true); say("Saved the analysis to Notes."); }}
       current={() => (editor && model ? claude.describe(editor.snapshot().detail.diagrams[diagram], analysis) : null)} />
+    </div>
   {/if}
   {#if notice}
     <div class="toast {notice.tone}" role="status">{notice.text}<button class="btn icon" onclick={() => (notice = null)} aria-label="Dismiss"><Icon name="close" size={14} /></button></div>

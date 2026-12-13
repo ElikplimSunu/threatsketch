@@ -120,7 +120,7 @@
   <div class="log" bind:this={log} aria-live="polite">
     {#each thread as e, i (i)}
       {#if e.role === "user"}
-        <div class="me">{#if e.action !== "Ask"}<span class="act">{e.action}</span>{/if}{e.text}</div>
+        <div class="asked"><span class="act">{e.action}</span>{e.text}</div>
       {:else if e.role === "error"}
         <p class="error">{e.text}</p>
       {:else if e.kind === "answer"}
@@ -185,10 +185,11 @@
     box-shadow: 0 8px 28px rgb(0 0 0 / 0.18); overflow: hidden; }
   header { display: flex; align-items: center; gap: var(--s-2); padding: var(--s-2) var(--s-3); border-bottom: 1px solid var(--border); }
   .grow { flex: 1; }
-  .log { flex: 1; overflow: auto; padding: var(--s-3); display: flex; flex-direction: column; gap: var(--s-3); }
-  .me { align-self: flex-end; max-width: 85%; padding: var(--s-2) var(--s-3); border-radius: 10px 10px 2px 10px;
-    background: var(--accent); color: #fff; white-space: pre-wrap; }
-  .act { display: block; font-size: 11px; font-weight: 600; opacity: 0.8; margin-bottom: 2px; }
+  .log { flex: 1; overflow: auto; padding: var(--s-3); display: flex; flex-direction: column; gap: var(--s-2); }
+  /* a running log: each request a muted line under a rule, its reply as plain text beneath */
+  .asked { color: var(--muted); font-size: var(--fs-small); white-space: pre-wrap; padding-top: var(--s-3); border-top: 1px solid var(--border); }
+  .asked:first-child { padding-top: 0; border-top: 0; }
+  .act { font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; font-size: 11px; margin-right: var(--s-2); color: var(--text); }
   .reply { line-height: 1.5; }
   .reply.text { white-space: pre-wrap; }
   .ask { display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-3); border-top: 1px solid var(--border); }
