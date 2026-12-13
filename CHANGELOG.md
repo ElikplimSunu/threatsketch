@@ -8,13 +8,14 @@ One version covers the app and the command-line tool. The format follows
 
 ### Added
 
-- **Claude assistant (desktop app).** The spark button in the header opens Claude, running through
-  the Claude Code CLI you are signed in to, with no API key. It can draw a data-flow diagram from a
-  description, redraw a picture of a diagram (attach or paste a screenshot, PDF or text file), and
-  rework the open diagram. Each new diagram is added beside the existing ones, its stencils are set
-  through `@tmt:` tags, and Claude's assumptions go to Notes. It also analyses a scenario or problem
-  statement: the clues, STRIDE findings with NIST SP 800-53 / CSF and ISO/IEC 27001:2022 Annex A
-  controls, and questions for the owner. The analysis can be saved to Notes.
+- **Assistant (desktop app).** The spark button in the header opens a conversation that can
+  answer questions, draw a data-flow diagram from a description, redraw a picture of a diagram
+  (attach or paste a screenshot, PDF or text file), rework the open diagram, and analyse a scenario
+  or problem statement: the clues, STRIDE findings with NIST SP 800-53 / CSF and ISO/IEC 27001:2022
+  Annex A controls, and questions for the owner. Follow-ups build on the conversation, so a reply
+  can be questioned, extended or corrected. New diagrams are added beside the existing ones with
+  their stencils set through `@tmt:` tags; assumptions and analyses can be kept in Notes. It runs
+  through a local, signed-in Claude Code CLI (`claude -p`), with no API key.
 
 ## [0.6.0] - 2026-10-14
 

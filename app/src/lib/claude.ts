@@ -9,9 +9,14 @@ import type { AnalyzeResult, Cell, Diagram, Model, Palette } from "./types";
 export const available = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window; // the desktop app
 
 export type Attachment = { name: string; bytes: Uint8Array };
+/** One turn of the conversation, as text: each request carries the ones before it. */
+export type Turn = { role: "user" | "assistant"; text: string };
 
-async function ask<T>(prompt: string, system: string, schema: object, attachments: Attachment[]): Promise<T> {
+// ponytail: the whole conversation is resent each turn (stateless); trim old turns if chats get long
+async function ask<T>(prompt: string, system: string, schema: object, attachments: Attachment[], history: Turn[]): Promise<T> {
   const { invoke } = await import("@tauri-apps/api/core");
+  const before = history.map((t) => `[${t.role === "user" ? "User" : "You"}]\n${t.text}`).join("\n\n");
+  if (before) prompt = `The conversation so far:\n\n${before}\n\n[User, now]\n${prompt}`;
   return invoke<T>("ask_claude", {
     prompt, system, schema: JSON.stringify(schema),
     attachments: attachments.map((a) => ({ name: a.name, bytes: Array.from(a.bytes) })),
@@ -63,15 +68,27 @@ Use short, specific names (e.g. "Orders DB", "Submit order"), never "Process" or
 }
 
 /** Draw a diagram from a description and/or attached pictures and documents. */
-export function sketch(request: string, attachments: Attachment[], palette: Palette) {
+export function sketch(request: string, attachments: Attachment[], palette: Palette, history: Turn[] = []) {
   const prompt = `Draw the data-flow diagram for this system. If a picture of an existing diagram is attached, redraw it faithfully, then fix what a threat modeller would (missing flows, boundaries, stores).\n\n${request || "(see the attachments)"}`;
-  return ask<Sketch>(prompt, sketchSystem(palette), SKETCH_SCHEMA, attachments);
+  return ask<Sketch>(prompt, sketchSystem(palette), SKETCH_SCHEMA, attachments, history);
 }
 
 /** Rework the open diagram as asked; the answer becomes a new diagram next to it. */
-export function improve(request: string, attachments: Attachment[], palette: Palette, current: string) {
+export function improve(request: string, attachments: Attachment[], palette: Palette, current: string, history: Turn[] = []) {
   const prompt = `This is the current diagram (JSON):\n${current}\n\nReturn the complete improved diagram. Keep what is right, with the same names. ${request ? `What to change:\n${request}` : "Fix what a threat modeller would: missing flows, boundaries, stores, vague names, wrong stencils."}`;
-  return ask<Sketch>(prompt, sketchSystem(palette), SKETCH_SCHEMA, attachments);
+  return ask<Sketch>(prompt, sketchSystem(palette), SKETCH_SCHEMA, attachments, history);
+}
+
+/** A drawn diagram as a turn of the conversation. */
+export function sketchText(s: Sketch): string {
+  const name = new Map(s.elements.map((e) => [e.id, e.name]));
+  return [
+    `Drew "${s.title}".`,
+    `Elements: ${s.elements.map((e) => `${e.name} (${e.kind}${e.stencil ? `, ${e.stencil}` : ""})`).join("; ")}`,
+    `Flows: ${s.flows.map((f) => `${name.get(f.from)} -> ${name.get(f.to)}: ${f.name}`).join("; ")}`,
+    s.boundaries.length && `Boundaries: ${s.boundaries.map((b) => `${b.name} [${b.members.map((m) => name.get(m)).join(", ")}]`).join("; ")}`,
+    s.assumptions.length && `Assumptions: ${s.assumptions.join("; ")}`,
+  ].filter(Boolean).join("\n");
 }
 
 /** The open diagram as Claude reads it: elements with stencils, flows by element id, boundaries. */
@@ -199,17 +216,31 @@ Read the scenario (problem statement, case study, exam question, architecture de
 Be specific to this scenario, not generic. Order findings by severity.`;
 
 /** Analyse a scenario (text, attachments and/or the open diagram) for clues, issues and controls. */
-export function analyse(statement: string, attachments: Attachment[], current: string | null) {
-  const prompt = [statement && `Scenario:\n${statement}`, current && `The current data-flow diagram (JSON):\n${current}`]
-    .filter(Boolean).join("\n\n") || "Analyse the attached scenario.";
-  return ask<Analysis>(prompt, ANALYSIS_SYSTEM, ANALYSIS_SCHEMA, attachments);
+export function analyse(statement: string, attachments: Attachment[], current: string | null, history: Turn[] = []) {
+  const prompt = [
+    statement && (history.length ? statement : `Scenario:\n${statement}`),
+    current && `The current data-flow diagram (JSON):\n${current}`,
+    history.length && "If the conversation already has an analysis, return the complete analysis again with this request applied (added findings, more detail, corrections), keeping what still holds.",
+  ].filter(Boolean).join("\n\n") || "Analyse the attached scenario.";
+  return ask<Analysis>(prompt, ANALYSIS_SYSTEM, ANALYSIS_SCHEMA, attachments, history);
+}
+
+// --- conversation ----------------------------------------------------------------------------
+
+const CHAT_SCHEMA = { type: "object", additionalProperties: false, required: ["answer"], properties: { answer: str } };
+const CHAT_SYSTEM = `You are a senior security architect and threat-modelling assistant inside ThreatSketch, a tool in the style of Microsoft's Threat Modeling Tool. Answer the user's question or request, building on the conversation so far, the open diagram if given, and any attachments. Explain threats with STRIDE, and cite real NIST (SP 800-53 Rev. 5, CSF 2.0, SP 800-63 and others) and ISO/IEC 27001:2022 / 27002 controls where they help; never invent control ids. Be specific and concise. Write plain text: short paragraphs and "-" lists, no markdown headings, bold or tables.`;
+
+/** A free-form question or follow-up. */
+export async function chat(message: string, attachments: Attachment[], current: string | null, history: Turn[]) {
+  const prompt = [message, current && `The current data-flow diagram (JSON):\n${current}`].filter(Boolean).join("\n\n");
+  return (await ask<{ answer: string }>(prompt, CHAT_SYSTEM, CHAT_SCHEMA, attachments, history)).answer;
 }
 
 /** The analysis as plain text, for a TMT note. */
 export function asText(a: Analysis): string {
   const list = (xs: string[]) => (xs.length ? xs.join(", ") : "none given");
   return [
-    `Claude's analysis\n\n${a.summary}`,
+    `Analysis\n\n${a.summary}`,
     a.clues.length && `Clues\n${a.clues.map((c) => `- ${c.clue}: ${c.why}`).join("\n")}`,
     ...a.findings.map((f, i) =>
       `${i + 1}. ${f.title} [${f.severity}; ${f.stride.join(", ")}]\nAffects: ${f.affected}\nEvidence: ${f.evidence}\nRecommendation: ${f.recommendation}\nNIST: ${list(f.nist)}\nISO 27001: ${list(f.iso)}`),

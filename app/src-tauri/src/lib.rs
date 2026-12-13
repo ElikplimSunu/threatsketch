@@ -123,16 +123,16 @@ async fn ask_claude(
         let child = cmd.spawn();
         let result = (|| {
             let mut child = child.map_err(|e| format!(
-                "Could not start Claude Code ({e}). Install it from https://claude.com/claude-code and sign in with `claude`."
+                "The assistant could not start ({e}). It needs Claude Code installed and signed in: https://claude.com/claude-code"
             ))?;
             child.stdin.take().unwrap().write_all(prompt.as_bytes()).map_err(|e| e.to_string())?;
             let out = child.wait_with_output().map_err(|e| e.to_string())?;
             let reply: serde_json::Value = serde_json::from_slice(&out.stdout).map_err(|_| {
                 let err = String::from_utf8_lossy(&out.stderr);
-                format!("Claude Code did not answer: {}", if err.trim().is_empty() { "no output" } else { err.trim() })
+                format!("The assistant did not answer: {}", if err.trim().is_empty() { "no output" } else { err.trim() })
             })?;
             if reply["is_error"].as_bool().unwrap_or(false) || reply["structured_output"].is_null() {
-                return Err(reply["result"].as_str().unwrap_or("Claude Code returned an error").to_string());
+                return Err(reply["result"].as_str().unwrap_or("The assistant returned an error").to_string());
             }
             Ok(reply["structured_output"].clone())
         })();
