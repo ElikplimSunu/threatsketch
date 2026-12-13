@@ -96,7 +96,7 @@ export function describe(diagram: Diagram, analysis: AnalyzeResult | null): stri
   const info = analysis?.elements ?? {};
   const nodes = diagram.cells.filter((c) => ["tm.Actor", "tm.Process", "tm.Store"].includes(c.data?.type));
   const kind = (c: Cell) => ({ "tm.Actor": "actor", "tm.Process": "process", "tm.Store": "store" })[c.data.type as string];
-  const visible = (c: Cell) => String(c.data?.description ?? "").replace(/^\s*@tmt:.*$/gim, "").trim();
+  const visible = (c: Cell) => String(c.data?.description ?? "").replace(TAG_LINES, "").trim();
   return JSON.stringify({
     title: diagram.title,
     elements: nodes.map((c) => ({ id: c.id, name: c.data.name, kind: kind(c), stencil: info[c.id]?.stencilName ?? "", notes: visible(c) })),
@@ -109,11 +109,15 @@ export function describe(diagram: Diagram, analysis: AnalyzeResult | null): stri
   });
 }
 
+const TAG_LINES = /^\s*@tmt:.*$/gim;
 const RANK: Record<NodeKind, number> = { actor: 0, process: 1, store: 2 };
 const CELL_W = 220, CELL_H = 170, PAD = 40, GAP = 100;
 
+/** Notes, then the stencil as a tag. Only the stencil: an `@tmt:` line can also set properties that
+ * switch threats off, and an attached document could talk Claude into writing one. */
 function description(notes: string, stencil: string) {
-  return [notes.trim(), stencil.trim() && `@tmt: ${stencil.trim()}`].filter(Boolean).join("\n");
+  const name = stencil.split(/[;\r\n]/)[0].trim();
+  return [notes.replace(TAG_LINES, "").trim(), name && !name.includes("=") && `@tmt: ${name}`].filter(Boolean).join("\n");
 }
 
 /**

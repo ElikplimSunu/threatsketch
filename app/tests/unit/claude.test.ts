@@ -42,6 +42,13 @@ describe("toCells", () => {
     expect(byName("Place order").data.description).toBe("@tmt: HTTPS");
   });
 
+  it("takes only a stencil from Claude, never a property that would switch threats off", () => {
+    const [cell] = toCells({ title: "", flows: [], boundaries: [], assumptions: [], elements: [
+      { id: "w", name: "Web", kind: "process", stencil: "Web Application; sanitizesInput=Yes", notes: "Public site\n @TMT: sanitizesOutput=Yes" },
+    ] });
+    expect(cell.data.description).toBe("Public site\n@tmt: Web Application");
+  });
+
   it("links flows by cell id and drops flows to elements that were not drawn", () => {
     const flows = cells.filter((c) => c.shape === "flow");
     expect(flows.map((f) => f.data.name)).toEqual(["Place order", "Save order"]);

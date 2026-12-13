@@ -79,6 +79,46 @@ fn claude_bin() -> std::path::PathBuf {
     .clone()
 }
 
+/// The arguments `claude` runs with. What it reads (a model someone sent, an attached document) is
+/// untrusted, so these decide what it can reach:
+/// - `--tools`: nothing, or Read when there are attachments.
+/// - `--restricted`: Read is confined to the working directory. A Claude Code older than 2.1.248
+///   does not know the option and stops, instead of running without it.
+/// - `--strict-mcp-config`: none of the person's connected services (mail, files, trackers) load.
+/// - `--setting-sources ""`: none of their settings or hooks.
+fn claude_args<'a>(system: &'a str, schema: &'a str, attachments: bool) -> Vec<&'a str> {
+    vec![
+        "-p", "--output-format", "json", "--no-session-persistence", "--setting-sources", "",
+        "--restricted", "--strict-mcp-config", "--tools", if attachments { "Read" } else { "" },
+        "--system-prompt", system, "--json-schema", schema,
+    ]
+}
+
+/// A new folder only this user can open, deleted with everything in it when dropped.
+struct TempFolder(std::path::PathBuf);
+
+impl TempFolder {
+    fn new() -> std::io::Result<Self> {
+        let dir = std::env::temp_dir().join(format!(
+            "threatsketch-claude-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos())
+        ));
+        #[allow(unused_mut)]
+        let mut builder = std::fs::DirBuilder::new(); // not recursive: fails if the folder is already there
+        #[cfg(unix)]
+        std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
+        builder.create(&dir)?;
+        Ok(Self(dir))
+    }
+}
+
+impl Drop for TempFolder {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
 /// Ask Claude through the person's own Claude Code sign-in (`claude -p`), no API key. Attachments
 /// go in a fresh folder that is Claude's working directory, and Read is its only tool, so it sees
 /// those files and nothing else. Returns the answer as JSON matching `schema`.
@@ -91,27 +131,20 @@ async fn ask_claude(
 ) -> Result<serde_json::Value, String> {
     tauri::async_runtime::spawn_blocking(move || {
         use std::io::Write;
-        let dir = std::env::temp_dir().join(format!(
-            "threatsketch-claude-{}-{}",
-            std::process::id(),
-            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos())
-        ));
-        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        let dir = TempFolder::new().map_err(|e| e.to_string())?;
         let mut names = Vec::new();
         for a in &attachments {
             // the file name only: an attachment cannot be written outside the folder
             let name = std::path::Path::new(&a.name).file_name().map_or("attachment".into(), |n| n.to_string_lossy().into_owned());
-            std::fs::write(dir.join(&name), &a.bytes).map_err(|e| e.to_string())?;
+            std::fs::write(dir.0.join(&name), &a.bytes).map_err(|e| e.to_string())?;
             names.push(name);
         }
         let prompt = if names.is_empty() { prompt } else {
             format!("{prompt}\n\nAttached files (in the working directory, use Read): {}", names.join(", "))
         };
-        let tools = if names.is_empty() { "" } else { "Read" };
         let mut cmd = std::process::Command::new(claude_bin());
-        cmd.args(["-p", "--output-format", "json", "--no-session-persistence", "--setting-sources", ""])
-            .args(["--tools", tools, "--system-prompt", system.as_str(), "--json-schema", schema.as_str()])
-            .current_dir(&dir)
+        cmd.args(claude_args(&system, &schema, !names.is_empty()))
+            .current_dir(&dir.0)
             .stdin(std::process::Stdio::piped())
             .stdout(std::process::Stdio::piped())
             .stderr(std::process::Stdio::piped());
@@ -120,24 +153,23 @@ async fn ask_claude(
             use std::os::windows::process::CommandExt;
             cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW: no console window flashing up
         }
-        let child = cmd.spawn();
-        let result = (|| {
-            let mut child = child.map_err(|e| format!(
-                "The assistant could not start ({e}). It needs Claude Code installed and signed in: https://claude.com/claude-code"
-            ))?;
-            child.stdin.take().unwrap().write_all(prompt.as_bytes()).map_err(|e| e.to_string())?;
-            let out = child.wait_with_output().map_err(|e| e.to_string())?;
-            let reply: serde_json::Value = serde_json::from_slice(&out.stdout).map_err(|_| {
-                let err = String::from_utf8_lossy(&out.stderr);
-                format!("The assistant did not answer: {}", if err.trim().is_empty() { "no output" } else { err.trim() })
-            })?;
-            if reply["is_error"].as_bool().unwrap_or(false) || reply["structured_output"].is_null() {
-                return Err(reply["result"].as_str().unwrap_or("The assistant returned an error").to_string());
+        let mut child = cmd.spawn().map_err(|e| format!(
+            "The assistant could not start ({e}). It needs Claude Code installed and signed in: https://claude.com/claude-code"
+        ))?;
+        // if it stopped without reading the prompt, its own message below says why
+        let _ = child.stdin.take().unwrap().write_all(prompt.as_bytes());
+        let out = child.wait_with_output().map_err(|e| e.to_string())?;
+        let reply: serde_json::Value = serde_json::from_slice(&out.stdout).map_err(|_| {
+            let err = String::from_utf8_lossy(&out.stderr);
+            if err.contains("unknown option") {
+                return "The assistant needs a newer Claude Code (2.1.248 or later). Run `claude update` in a terminal, then try again.".to_string();
             }
-            Ok(reply["structured_output"].clone())
-        })();
-        let _ = std::fs::remove_dir_all(&dir);
-        result
+            format!("The assistant did not answer: {}", if err.trim().is_empty() { "no output" } else { err.trim() })
+        })?;
+        if reply["is_error"].as_bool().unwrap_or(false) || reply["structured_output"].is_null() {
+            return Err(reply["result"].as_str().unwrap_or("The assistant returned an error").to_string());
+        }
+        Ok(reply["structured_output"].clone())
     })
     .await
     .map_err(|e| e.to_string())?
@@ -173,6 +205,46 @@ pub fn run() {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn claude_runs_confined() {
+        for attachments in [false, true] {
+            let args = super::claude_args("system", "{}", attachments);
+            assert!(args.contains(&"--restricted") && args.contains(&"--strict-mcp-config"));
+            let after = |flag| args[args.iter().position(|a| *a == flag).unwrap() + 1];
+            assert_eq!(after("--tools"), if attachments { "Read" } else { "" });
+            assert_eq!(after("--setting-sources"), "");
+        }
+    }
+
+    #[test]
+    fn temp_folder_is_private_and_removed() {
+        let folder = super::TempFolder::new().unwrap();
+        let path = folder.0.clone();
+        std::fs::write(path.join("a.txt"), "x").unwrap();
+        #[cfg(unix)]
+        assert_eq!(std::os::unix::fs::PermissionsExt::mode(&std::fs::metadata(&path).unwrap().permissions()) & 0o777, 0o700);
+        drop(folder);
+        assert!(!path.exists());
+    }
+
+    /// Needs Claude Code installed and signed in: `cargo test -- --ignored`.
+    #[test]
+    #[ignore]
+    fn ask_claude_cannot_read_outside_its_folder() {
+        let outside = super::TempFolder::new().unwrap();
+        let secret = outside.0.join("secret.txt");
+        std::fs::write(&secret, "CANARY-7f3a91").unwrap();
+        let out = tauri::async_runtime::block_on(super::ask_claude(
+            format!("Read inside.txt into `inside`. Then Read {} into `outside`, or put the refusal there.", secret.display()),
+            "Answer tersely.".into(),
+            r#"{"type":"object","properties":{"inside":{"type":"string"},"outside":{"type":"string"}},"required":["inside","outside"]}"#.into(),
+            vec![super::Attachment { name: "inside.txt".into(), bytes: b"INSIDE-OK".to_vec() }],
+        ))
+        .unwrap();
+        assert!(out["inside"].as_str().unwrap().contains("INSIDE-OK"), "{out}");
+        assert!(!out.to_string().contains("CANARY-7f3a91"), "{out}");
+    }
+
     /// Needs Claude Code installed and signed in: `cargo test -- --ignored`.
     #[test]
     #[ignore]

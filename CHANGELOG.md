@@ -15,7 +15,10 @@ One version covers the app and the command-line tool. The format follows
   Annex A controls, and questions for the owner. Follow-ups build on the conversation, so a reply
   can be questioned, extended or corrected. New diagrams are added beside the existing ones with
   their stencils set through `@tmt:` tags; assumptions and analyses can be kept in Notes. It runs
-  through a local, signed-in Claude Code CLI (`claude -p`), with no API key.
+  through a local, signed-in Claude Code CLI (`claude -p`, 2.1.248 or later), with no API key. What
+  you write, attach or include is sent to Anthropic; nothing is sent until you ask. Claude can read
+  the attached files and no others, cannot run commands, and gets none of your connected services
+  or settings. Contributed by @eugene-sew.
 
 ## [0.6.0] - 2026-10-14
 
