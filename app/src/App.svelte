@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import Assistant from "./components/Assistant.svelte";
   import Icon from "./components/Icon.svelte";
   import MenuBar, { type Menu } from "./components/MenuBar.svelte";
   import Notes, { type Note } from "./components/Notes.svelte";
@@ -8,10 +9,11 @@
   import ThreatList from "./components/ThreatList.svelte";
   import { engine, type EngineState } from "./engine/client";
   import { Editor } from "./lib/editor";
+  import * as claude from "./lib/claude";
   import * as files from "./lib/files";
   import * as updates from "./lib/updates";
   import type { Kind } from "./lib/shapes";
-  import type { AnalyzeResult, Model, Palette as PaletteT } from "./lib/types";
+  import type { AnalyzeResult, Cell, Model, Palette as PaletteT } from "./lib/types";
 
   let canvas: HTMLDivElement | undefined = $state();
   let editor: Editor | null = null;
@@ -73,6 +75,7 @@
   }
   const shown = $derived(layout === "tmt" ? panes : { stencils: true, threats: true, props: true, notes: panes.notes });
   let exportOpen = $state(false);
+  let assistantOpen = $state(false);
   const REPO = "https://github.com/ElikplimSunu/threatsketch";
 
   onMount(() => {
@@ -406,19 +409,45 @@
     version++;
   }
 
-  function addDiagram() {
+  function addDiagram(title?: string, cells: Cell[] = []) {
     if (!editor) return;
     const m = editor.snapshot();
     const ids = m.detail.diagrams.map((d) => Number(d.id)).filter((n) => !Number.isNaN(n));
     const id = ids.length ? Math.max(...ids) + 1 : 0;
     m.detail.diagrams.push({
-      id, title: `Diagram ${m.detail.diagrams.length + 1}`, diagramType: "STRIDE",
+      id, title: title || `Diagram ${m.detail.diagrams.length + 1}`, diagramType: "STRIDE",
       placeholder: "New STRIDE diagram description", thumbnail: "./public/content/images/thumbnail.stride.jpg",
-      version: m.version ?? "2.6.2", cells: [],
+      version: m.version ?? "2.6.2", cells,
     });
     m.detail.diagramTop = (m.detail.diagramTop ?? 0) + 1;
     switchDiagram(m.detail.diagrams.length - 1);
     dirty = true;
+  }
+
+  // --- Claude ------------------------------------------------------------------------------
+
+  /** Claude's diagram: a new model if none is open, else a new diagram beside the others. */
+  async function claudeSketch(s: claude.Sketch, improved: boolean) {
+    const cells = claude.toCells(s);
+    const title = improved ? `${diagrams[diagram] ?? s.title} (improved)` : s.title;
+    if (!model) {
+      const m = await engine.newModel(s.title);
+      Object.assign(m.detail.diagrams[0], { title, cells });
+      await load(m, "");
+    } else {
+      addDiagram(title, cells);
+      editor?.analyse();
+    }
+    dirty = true;
+    editor?.fit();
+    if (s.assumptions.length) addNote(`Claude's assumptions for "${title}":\n${s.assumptions.map((a) => `- ${a}`).join("\n")}`);
+    say(`Claude drew ${s.elements.length} elements and ${s.flows.length} flows${s.assumptions.length ? "; its assumptions are in Notes" : ""}.`);
+  }
+
+  function addNote(message: string) {
+    const notes: Note[] = (editor?.model as any)?.tdtm?.tm7?.notes ?? [];
+    const id = String(Math.max(0, ...notes.map((n) => Number(n.Id) || 0)) + 1);
+    setNotes([...notes, { Id: id, Message: message, Date: new Date().toISOString(), AddedBy: "Claude" }]);
   }
 
   function renameDiagram(i: number, title: string) {
@@ -511,7 +540,7 @@
         { label: "TMT layout (menus, toolbar, views)", action: () => setLayout("simple"), checked: true },
       ] },
       { label: "Diagram", items: [
-        { label: "Add new diagram", action: addDiagram },
+        { label: "Add new diagram", action: () => addDiagram() },
         { label: "Delete diagram", action: () => deleteDiagram(diagram), disabled: !many },
         { label: "Rename diagram…", action: () => (renaming = diagram) },
         "-",
@@ -593,6 +622,10 @@
       {/if}
     {/if}
     <div class="actions">
+      {#if claude.available}
+        <button class="btn icon" class:on={assistantOpen} onclick={() => (assistantOpen = !assistantOpen)} title="Claude: draw, improve or analyse"
+          aria-label="Claude assistant" aria-pressed={assistantOpen}><Icon name="spark" /></button>
+      {/if}
       <button class="btn icon" onclick={toggleTheme} title="Light or dark" aria-label="Toggle theme"><Icon name={theme === "dark" ? "sun" : "moon"} /></button>
       <button class="btn icon" class:on={layout === "tmt"} onclick={() => setLayout(layout === "tmt" ? "simple" : "tmt")}
         title={layout === "tmt" ? "Back to the simple layout" : "TMT's layout: menu bar, toolbar, Design and Analysis views"}
@@ -630,7 +663,7 @@
       <button class="btn icon" class:on={view === "design"} onclick={() => setView("design")} title="Design view" aria-label="Design view" aria-pressed={view === "design"}><Icon name="design" /></button>
       <button class="btn icon" class:on={view === "analysis"} onclick={() => setView("analysis")} title="Analysis view" aria-label="Analysis view" aria-pressed={view === "analysis"}><Icon name="analysis" /></button>
       <span class="div"></span>
-      <button class="btn icon" onclick={addDiagram} title="Add new diagram" aria-label="Add new diagram"><Icon name="diagramadd" /></button>
+      <button class="btn icon" onclick={() => addDiagram()} title="Add new diagram" aria-label="Add new diagram"><Icon name="diagramadd" /></button>
       <button class="btn icon" onclick={() => deleteDiagram(diagram)} disabled={diagrams.length < 2} title="Delete diagram" aria-label="Delete diagram"><Icon name="diagramdel" /></button>
       <span class="div"></span>
       <button class="btn icon" onclick={() => editor?.copy()} title={`Copy (${MOD}C)`} aria-label="Copy"><Icon name="copy" /></button>
@@ -671,7 +704,7 @@
           </button>
         {/if}
       {/each}
-      <button class="tab add" onclick={addDiagram} title="New diagram" aria-label="New diagram"><Icon name="plus" size={14} /></button>
+      <button class="tab add" onclick={() => addDiagram()} title="New diagram" aria-label="New diagram"><Icon name="plus" size={14} /></button>
     </div>
     <div class="canvaswrap" role="application" aria-label="Diagram canvas"
       ondragover={(e) => { if (e.dataTransfer?.types.includes("application/x-threatsketch")) { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; } }}
@@ -781,6 +814,11 @@
       <button class="btn primary" onclick={applyUpdate}>{files.isDesktop ? "Install and restart" : "Reload"}</button>
       <button class="btn icon" onclick={() => (update = null)} aria-label="Later"><Icon name="close" size={14} /></button>
     </div>
+  {/if}
+  {#if assistantOpen}
+    <Assistant {palette} hasModel={!!model} onclose={() => (assistantOpen = false)} onsketch={claudeSketch}
+      onnote={(t) => { addNote(t); showNotes(true); say("Saved Claude's analysis to Notes."); }}
+      current={() => (editor && model ? claude.describe(editor.snapshot().detail.diagrams[diagram], analysis) : null)} />
   {/if}
   {#if notice}
     <div class="toast {notice.tone}" role="status">{notice.text}<button class="btn icon" onclick={() => (notice = null)} aria-label="Dismiss"><Icon name="close" size={14} /></button></div>
