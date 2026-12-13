@@ -6,6 +6,16 @@ One version covers the app and the command-line tool. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Claude assistant (desktop app).** The spark button in the header opens Claude, running through
+  the Claude Code CLI you are signed in to, with no API key. It can draw a data-flow diagram from a
+  description, redraw a picture of a diagram (attach or paste a screenshot, PDF or text file), and
+  rework the open diagram. Each new diagram is added beside the existing ones, its stencils are set
+  through `@tmt:` tags, and Claude's assumptions go to Notes. It also analyses a scenario or problem
+  statement: the clues, STRIDE findings with NIST SP 800-53 / CSF and ISO/IEC 27001:2022 Annex A
+  controls, and questions for the owner. The analysis can be saved to Notes.
+
 ## [0.6.0] - 2026-10-14
 
 Most of this release is TMT parity work by @josetseph, reviewed and finished here.
