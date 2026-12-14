@@ -6,6 +6,8 @@ One version covers the app and the command-line tool. The format follows
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-13
+
 ### Added
 
 - **Assistant (desktop app).** The spark button in the header opens a conversation that can
@@ -19,6 +21,11 @@ One version covers the app and the command-line tool. The format follows
   you write, attach or include is sent to Anthropic; nothing is sent until you ask. Claude can read
   the attached files and no others, cannot run commands, and gets none of your connected services
   or settings. Contributed by @eugene-sew.
+
+### Fixed
+
+- The + under the end of a flow you had just drawn did not respond while that flow was still
+  selected.
 
 ## [0.6.0] - 2026-10-14
 
