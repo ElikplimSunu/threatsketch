@@ -1,7 +1,7 @@
 {
   "name": "threatsketch",
   "private": true,
-  "version": "0.6.0",
+  "version": "0.7.0",
   "type": "module",
   "description": "ThreatSketch: draw a data-flow diagram, get Microsoft TMT's STRIDE threats. Runs in the browser.",
   "license": "MIT",
